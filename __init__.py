@@ -407,6 +407,33 @@ def _classify_antigravity_error(
             "should_fallback": True,
             "should_compress": False,
         }
+    # Bare Google RPC 429 ("RESOURCE_EXHAUSTED (code 429): Resource has been
+    # exhausted (e.g. check quota).") from the agy backend: the text names no
+    # window, reset, or credit balance, and "(e.g. check quota)" is Google's
+    # stock hint, not a quota wall. Hermes' status-less message rules match
+    # "quota" and pin such a turn as billing (non-retryable, immediate
+    # fallback), even when the usage meter is nearly empty. Classify as a
+    # transient rate limit so Hermes backs off and retries.
+    if any(p in err_str for p in ("resource_exhausted", "resource exhausted")) and not any(
+        p in err_str
+        for p in (
+            "quota exceeded",
+            "quota_exceeded",
+            "daily limit",
+            "weekly limit",
+            "usage limit",
+            "credit",
+            "billing",
+            "limit: 0",
+        )
+    ):
+        return {
+            "reason": "rate_limit",
+            "retryable": True,
+            "should_rotate_credential": True,
+            "should_fallback": True,
+            "should_compress": False,
+        }
     if any(
         pattern in err_str
         for pattern in (
